@@ -7,6 +7,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "fs.h"
+#include "vmstat.h"
 
 /*
  * the kernel's page table.
@@ -488,4 +489,63 @@ ismapped(pagetable_t pagetable, uint64 va)
     return 1;
   }
   return 0;
+}
+
+static void
+printentry(int level, int index, uint64 va, pte_t pte)
+{
+  const char *indent[] = {"| | | ", "| | ", "| "};
+  char flags[6] = "";
+
+  if (pte & (PTE_R | PTE_W | PTE_X)) {
+    flags[0] = ' ';
+    flags[1] = pte & PTE_R ? 'R' : '-';
+    flags[2] = pte & PTE_W ? 'W' : '-';
+    flags[3] = pte & PTE_X ? 'X' : '-';
+    flags[4] = pte & PTE_U ? 'U' : '-';
+  }
+  printk("%s%d va=0x%016lx pte=0x%016lx pa=0x%016lx%s\n",
+         indent[level], index, va, pte, PTE2PA(pte), flags);
+}
+
+static void
+inspectpt(pagetable_t pt, int level, uint64 base, struct vmstat *st)
+{
+  if (st)
+    st->ptpages++;
+  for (int i = 0; i < 512; i++) {
+    pte_t pte = pt[i];
+    if ((pte & PTE_V) == 0)
+      continue;
+    uint64 va = base + ((uint64)i << PXSHIFT(level));
+    if (st == 0) {
+      if (va >= TRAPFRAME)
+        break;
+      printentry(level, i, va, pte);
+    }
+    if (pte & (PTE_R | PTE_W | PTE_X)) {
+      if (st && va < st->sz) {
+        uint64 span = 1UL << PXSHIFT(level);
+        uint64 bytes = st->sz - va;
+        st->resident += PGROUNDUP(bytes < span ? bytes : span) / PGSIZE;
+      }
+    } else if (level > 0) {
+      inspectpt((pagetable_t)PTE2PA(pte), level - 1, va, st);
+    }
+  }
+}
+
+void
+vmprint(pagetable_t pt)
+{
+  printk("root 0x%016lx\n", (uint64)pt);
+  inspectpt(pt, 2, 0, 0);
+}
+
+void
+vmstats(pagetable_t pt, struct vmstat *st)
+{
+  inspectpt(pt, 2, 0, st);
+  st->lazy = PGROUNDUP(st->sz) / PGSIZE - st->resident;
+  st->freepages = countfreepages();
 }

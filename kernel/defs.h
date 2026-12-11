@@ -9,6 +9,7 @@ struct spinlock;
 struct sleeplock;
 struct stat;
 struct superblock;
+struct vmstat;
 
 // bio.c
 void            binit(void);
@@ -57,6 +58,7 @@ void            itrunc(struct inode*);
 void            ireclaim(int);
 
 // kalloc.c
+uint64          countfreepages(void);
 void*           kalloc(void);
 void            kfree(void *);
 void            kinit(void);
@@ -152,6 +154,8 @@ void            uartwrite(char [], int);
 void            uartputc_sync(int);
 
 // vm.c
+void            vmprint(pagetable_t);
+void            vmstats(pagetable_t, struct vmstat *);
 void            kvminit(void);
 void            kvminithart(void);
 void            kvmmap(pagetable_t, uint64, uint64, uint64, int);

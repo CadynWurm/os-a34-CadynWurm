@@ -6,6 +6,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "vm.h"
+#include "vmstat.h"
 
 uint64
 sys_exit(void)
@@ -109,4 +110,25 @@ sys_uptime(void)
   xticks = ticks;
   release(&tickslock);
   return xticks;
+}
+
+uint64
+sys_vmprint(void)
+{
+  vmprint(myproc()->pagetable);
+  return 0;
+}
+
+uint64
+sys_vmstat(void)
+{
+  struct proc *p = myproc();
+  struct vmstat st = {.sz = p->sz};
+  uint64 dst;
+
+  argaddr(0, &dst);
+  if (dst > p->sz || sizeof(st) > p->sz - dst)
+    return -1;
+  vmstats(p->pagetable, &st);
+  return copyout(p->pagetable, p->sz, dst, (char *)&st, sizeof(st));
 }
